@@ -1,0 +1,11 @@
+{
+  "dataset_version": "1",
+  "repository": "workspace/demo_repo",
+  "license": "Synthetic data written for this project",
+  "cases": [
+    {"query": "Where are dates parsed?", "expected": "importer/csv_import.py"},
+    {"query": "CSV import fails on an empty date", "expected": "importer/csv_import.py"},
+    {"query": "Which test covers an empty order date?", "expected": "tests/test_csv_import.py"},
+    {"query": "What is the known bug in this demo?", "expected": "README.md"}
+  ]
+}

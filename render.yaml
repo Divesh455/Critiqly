@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: critiqly-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /api/v1/health/ready
+    preDeployCommand: alembic -c backend/alembic.ini upgrade head
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: APP_NAME
+        value: Critiqly
+      - key: LOG_LEVEL
+        value: INFO
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_CHAT_MODEL
+        value: gemini-2.5-flash
+      - key: EMBEDDING_PROVIDER
+        value: gemini
+      - key: GEMINI_EMBEDDING_MODEL
+        value: gemini-embedding-001
+      - key: MAX_TOOL_CALLS
+        value: "5"
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_REDIRECT_URI
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_MCP_MODE
+        value: auto
+      - key: GITHUB_MCP_URL
+        value: https://api.githubcopilot.com/mcp/
+      - key: WORKSPACE_ROOT
+        value: /srv/workspace

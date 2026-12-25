@@ -1,0 +1,17 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: critiqly
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-critiqly}
+      POSTGRES_DB: critiqly
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U critiqly"]
+      interval: 5s
+      retries: 20
+volumes:
+  pgdata:
