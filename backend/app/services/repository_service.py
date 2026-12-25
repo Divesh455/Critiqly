@@ -423,13 +423,22 @@ def fetch_github_repo_metadata(
         or set(repo) == {"."}
     ):
         raise AppError("Invalid GitHub owner or repository name")
-    headers = {"Accept": "application/vnd.github+json"}
-    token = user_token or get_settings().github_token
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-    try:
+
+    def _get(token: str | None) -> httpx.Response:
+        headers = {"Accept": "application/vnd.github+json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
         with httpx.Client(timeout=15) as client:
-            resp = client.get(f"https://api.github.com/repos/{owner}/{repo}", headers=headers)
+            return client.get(f"https://api.github.com/repos/{owner}/{repo}", headers=headers)
+
+    server_token = get_settings().github_token
+    primary_token = user_token or server_token
+    try:
+        resp = _get(primary_token)
+        # GitHub App user tokens without repo install return 401/403/404 even on public repos.
+        if user_token and resp.status_code in (401, 403, 404):
+            fallback = server_token if server_token and server_token != user_token else None
+            resp = _get(fallback)
     except httpx.HTTPError as exc:
         raise UpstreamError("Could not reach GitHub right now") from exc
     if resp.status_code in (404, 401):
@@ -451,32 +460,7 @@ def fetch_github_repo_metadata(
     }
 
 
-def list_user_github_repos(github_login: str, user_token: str | None = None) -> list[dict]:
-    """List repositories accessible to the authenticated GitHub user."""
-    headers = {"Accept": "application/vnd.github+json"}
-    token = user_token or get_settings().github_token
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
-        url = "https://api.github.com/user/repos"
-        params = {
-            "sort": "updated",
-            "per_page": 50,
-            "affiliation": "owner,collaborator,organization_member",
-        }
-    else:
-        if not GITHUB_NAME_RE.match(github_login) or set(github_login) == {"."}:
-            raise AppError("Invalid GitHub username")
-        url = f"https://api.github.com/users/{github_login}/repos"
-        params = {"sort": "updated", "per_page": 50}
-    try:
-        with httpx.Client(timeout=15) as client:
-            resp = client.get(url, headers=headers, params=params)
-    except httpx.HTTPError as exc:
-        raise UpstreamError("Could not reach GitHub right now") from exc
-    if resp.status_code == 403:
-        raise UpstreamError("GitHub rate limit reached. Try again later.")
-    if resp.status_code != 200:
-        raise UpstreamError("Could not load repositories from GitHub")
+def _serialize_github_repos(items: list[dict]) -> list[dict]:
     return [
         {
             "github_repo_id": str(item["id"]),
@@ -489,8 +473,69 @@ def list_user_github_repos(github_login: str, user_token: str | None = None) -> 
             "private": bool(item.get("private")),
             "html_url": item["html_url"],
         }
-        for item in resp.json()
+        for item in items
+        if isinstance(item, dict) and item.get("id") and item.get("full_name")
     ]
+
+
+def list_user_github_repos(github_login: str, user_token: str | None = None) -> list[dict]:
+    """List repositories accessible to the authenticated GitHub user.
+
+    Never uses the server's shared GITHUB_TOKEN on `/user/repos`, which would expose
+    another user's repositories. Falls back to public `/users/{login}/repos` when a
+    GitHub App user token has no installed repos or lacks repo scopes.
+    """
+    server_token = get_settings().github_token
+    clean_login = github_login.strip().lstrip("@")
+    can_query_public = bool(
+        clean_login and GITHUB_NAME_RE.match(clean_login) and set(clean_login) != {"."}
+    )
+
+    def _fetch(url: str, params: dict, token: str | None) -> httpx.Response:
+        headers = {"Accept": "application/vnd.github+json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        with httpx.Client(timeout=15) as client:
+            return client.get(url, headers=headers, params=params)
+
+    try:
+        if user_token:
+            resp = _fetch(
+                "https://api.github.com/user/repos",
+                {
+                    "sort": "updated",
+                    "per_page": 50,
+                    "affiliation": "owner,collaborator,organization_member",
+                },
+                user_token,
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                if isinstance(data, list) and (data or not can_query_public):
+                    return _serialize_github_repos(data)
+            elif resp.status_code not in (401, 403) or not can_query_public:
+                if resp.status_code == 403:
+                    raise UpstreamError("GitHub rate limit reached. Try again later.")
+                raise UpstreamError("Could not load repositories from GitHub")
+
+        if not can_query_public:
+            raise AppError("Invalid GitHub username")
+
+        # Public repos for THIS user only (use server token only for higher API rate limit).
+        public_resp = _fetch(
+            f"https://api.github.com/users/{clean_login}/repos",
+            {"sort": "updated", "per_page": 50, "type": "owner"},
+            server_token if server_token != user_token else None,
+        )
+    except httpx.HTTPError as exc:
+        raise UpstreamError("Could not reach GitHub right now") from exc
+
+    if public_resp.status_code == 403:
+        raise UpstreamError("GitHub rate limit reached. Try again later.")
+    if public_resp.status_code != 200:
+        raise UpstreamError("Could not load repositories from GitHub")
+    data = public_resp.json()
+    return _serialize_github_repos(data if isinstance(data, list) else [])
 
 
 def resolve_root(owner_id: uuid.UUID, relative: str) -> Path:

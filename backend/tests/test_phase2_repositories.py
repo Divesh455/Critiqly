@@ -110,3 +110,51 @@ def test_phase2_import_saves_metadata_blocks_private_and_enforces_ownership(clie
     assert client.get(f"/api/v1/repositories/{rid}", headers=bob).status_code == 404
     assert client.post(f"/api/v1/repositories/{rid}/index", headers=bob).status_code == 404
     assert client.delete(f"/api/v1/repositories/{rid}", headers=bob).status_code == 404
+
+
+def test_list_user_github_repos_falls_back_to_public_without_leaking_server_token(monkeypatch):
+    from app.core.config import get_settings
+    from app.services import repository_service as rs
+
+    monkeypatch.setattr(get_settings(), "github_token", "ghp_server_owner_token")
+    calls = []
+
+    def fake_get(url, headers=None, params=None):
+        calls.append((url, (headers or {}).get("Authorization")))
+        if url.endswith("/user/repos"):
+            return MagicMock(status_code=403, json=lambda: {})
+        return MagicMock(
+            status_code=200,
+            json=lambda: [
+                {
+                    "id": 2002,
+                    "full_name": "otheruser/public-app",
+                    "owner": {"login": "otheruser"},
+                    "name": "public-app",
+                    "default_branch": "main",
+                    "description": None,
+                    "language": "TypeScript",
+                    "private": False,
+                    "html_url": "https://github.com/otheruser/public-app",
+                }
+            ],
+        )
+
+    fake_client = MagicMock()
+    fake_client.__enter__.return_value = fake_client
+    fake_client.get.side_effect = fake_get
+
+    with patch("app.services.repository_service.httpx.Client", return_value=fake_client):
+        # Case 1: GitHub App user token returns 403 -> falls back to /users/otheruser/repos
+        repos = rs.list_user_github_repos("otheruser", user_token="ghu_no_install")
+        assert len(repos) == 1
+        assert repos[0]["full_name"] == "otheruser/public-app"
+        assert calls[0] == ("https://api.github.com/user/repos", "Bearer ghu_no_install")
+        assert calls[1][0] == "https://api.github.com/users/otheruser/repos"
+
+        # Case 2: No user token -> NEVER calls /user/repos with the server owner's PAT
+        calls.clear()
+        repos2 = rs.list_user_github_repos("otheruser", user_token=None)
+        assert len(repos2) == 1
+        assert len(calls) == 1
+        assert calls[0][0] == "https://api.github.com/users/otheruser/repos"
