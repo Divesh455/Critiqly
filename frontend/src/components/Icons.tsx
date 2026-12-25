@@ -1,15 +1,34 @@
+import { useId } from "react";
+
 interface IconProps {
   className?: string;
 }
 
 export function LogoMark({ className = "h-6 w-6" }: IconProps) {
+  const gradId = useId();
   return (
-    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
-      <rect width="24" height="24" rx="7" fill="url(#cq-grad)" />
-      <path d="M12 5.5L13.8 10.2L18.5 12L13.8 13.8L12 18.5L10.2 13.8L5.5 12L10.2 10.2L12 5.5Z" fill="white" />
+    <svg viewBox="0 0 64 64" fill="none" className={className} aria-hidden="true">
+      {/* Node-terminated "C" arc */}
+      <path
+        d="M 46.8 16.6 A 21.4 21.4 0 1 0 46.8 47.4"
+        stroke="var(--text-primary, #f1f5f9)"
+        strokeWidth="7.4"
+        strokeLinecap="round"
+      />
+      <circle cx="46.8" cy="16.6" r="6.1" fill="var(--text-primary, #f1f5f9)" />
+      <circle cx="46.8" cy="47.4" r="6.1" fill="var(--text-primary, #f1f5f9)" />
+      {/* Checkmark in Critiqly oceanic cyan gradient */}
+      <path
+        d="M 22.8 32.8 L 29.4 39.2 L 41.2 26.8"
+        stroke={`url(#${gradId})`}
+        strokeWidth="6.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
       <defs>
-        <linearGradient id="cq-grad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse">
+        <linearGradient id={gradId} x1="22" y1="39" x2="42" y2="26" gradientUnits="userSpaceOnUse">
           <stop stopColor="#0284c7" />
+          <stop offset="0.55" stopColor="#0ea5e9" />
           <stop offset="1" stopColor="#22d3ee" />
         </linearGradient>
       </defs>
