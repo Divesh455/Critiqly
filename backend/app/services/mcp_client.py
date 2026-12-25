@@ -7,6 +7,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,16 @@ OFFICIAL_GITHUB_ALLOWED_TOOLS = frozenset(
         "list_branches",
     }
 )
+# Strict read-only allowlist for DeepWiki's free public remote MCP server.
+DEEPWIKI_ALLOWED_TOOLS = frozenset(
+    {
+        "read_wiki_structure",
+        "read_wiki_contents",
+        "ask_wiki_question",
+        "ask_question",
+    }
+)
+_REPO_SLUG_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 # Only these variables reach local stdio tool processes: no DB URL, JWT secret, or tokens.
 PASSTHROUGH = (
     "PATH",
@@ -97,9 +108,41 @@ def _local_stdio_transport(
     return StdioTransport(command=sys.executable, args=["-m", SERVERS[server]], env=env)
 
 
+def _deepwiki_remote_transport() -> StreamableHttpTransport:
+    settings = get_settings()
+    if not settings.deepwiki_mcp_enabled:
+        raise ToolError("DeepWiki MCP is disabled. Set DEEPWIKI_MCP_ENABLED=true to enable it.")
+    url = settings.deepwiki_mcp_url.strip()
+    if not url.startswith("https://"):
+        raise ToolError("DEEPWIKI_MCP_URL must use https://")
+    # Public unauthenticated server: never attach GitHub or API tokens.
+    return StreamableHttpTransport(url=url)
+
+
+def _validate_deepwiki_args(tool: str, arguments: dict) -> dict:
+    repo_name = str(arguments.get("repoName") or arguments.get("repo_name") or "").strip()
+    parts = repo_name.split("/")
+    if (
+        not _REPO_SLUG_RE.match(repo_name)
+        or len(parts) != 2
+        or set(parts[0]) == {"."}
+        or set(parts[1]) == {"."}
+    ):
+        raise ToolError("DeepWiki requires repoName in exact owner/repo format.")
+    cleaned: dict[str, Any] = {"repoName": repo_name}
+    if tool in ("ask_wiki_question", "ask_question"):
+        question = str(arguments.get("question") or "").strip()
+        if not question:
+            raise ToolError("DeepWiki ask_question requires a non-empty question.")
+        cleaned["question"] = question[:1000]
+    return cleaned
+
+
 def _build_transport(
     server: str, root: Path, github_token: str | None = None
 ) -> StdioTransport | StreamableHttpTransport:
+    if server == "deepwiki":
+        return _deepwiki_remote_transport()
     if server not in SERVERS:
         raise ToolError(f"Unknown MCP server: {server}")
     settings = get_settings()
@@ -266,22 +309,35 @@ def call_tool(
     github_token: str | None = None,
 ) -> dict:
     settings = get_settings()
+    use_deepwiki = server == "deepwiki"
     use_official_github = server == "github" and (
         settings.using_official_github_mcp
         or (settings.github_mcp_mode == "auto" and bool(github_token))
     )
     if use_official_github and tool not in OFFICIAL_GITHUB_ALLOWED_TOOLS:
         raise ToolError(f"Tool '{tool}' is not in the read-only GitHub MCP allowlist")
+    if use_deepwiki and tool not in DEEPWIKI_ALLOWED_TOOLS:
+        raise ToolError(f"Tool '{tool}' is not in the read-only DeepWiki MCP allowlist")
+    sanitized_args = _validate_deepwiki_args(tool, arguments) if use_deepwiki else arguments
 
     async def _invoke(token: str | None) -> dict:
         transport = _build_transport(server, root, github_token=token)
         async with Client(transport) as client:
-            call_name, call_args = tool, arguments
+            call_name, call_args = tool, sanitized_args
             if use_official_github:
                 tools = await client.list_tools()
                 available = {t.name for t in tools}
                 call_name, call_args = _map_official_github_call(tool, arguments, available)
                 if call_name not in OFFICIAL_GITHUB_ALLOWED_TOOLS:
+                    raise ToolError(f"Mapped tool '{call_name}' is not allowed")
+            elif use_deepwiki:
+                tools = await client.list_tools()
+                available = {t.name for t in tools}
+                if tool in ("ask_wiki_question", "ask_question") and tool not in available:
+                    alt = "ask_question" if tool == "ask_wiki_question" else "ask_wiki_question"
+                    if alt in available:
+                        call_name = alt
+                if call_name not in DEEPWIKI_ALLOWED_TOOLS:
                     raise ToolError(f"Mapped tool '{call_name}' is not allowed")
             result = await client.call_tool(
                 call_name, call_args, timeout=timeout, raise_on_error=False
@@ -326,6 +382,7 @@ def call_tool(
 def list_server_tools(server: str, root: Path, timeout: int = 20) -> list[str]:
     """List tool names exposed by a server via FastMCP Client."""
     use_official_github = server == "github" and get_settings().using_official_github_mcp
+    use_deepwiki = server == "deepwiki"
     transport = _build_transport(server, root)
 
     async def run() -> list[str]:
@@ -334,6 +391,8 @@ def list_server_tools(server: str, root: Path, timeout: int = 20) -> list[str]:
             names = sorted(t.name for t in tools)
             if use_official_github:
                 return [n for n in names if n in OFFICIAL_GITHUB_ALLOWED_TOOLS]
+            if use_deepwiki:
+                return [n for n in names if n in DEEPWIKI_ALLOWED_TOOLS]
             return names
 
     try:

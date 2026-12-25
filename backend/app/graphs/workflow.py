@@ -625,6 +625,68 @@ def build_graph(deps: Deps, checkpointer):
                 ]
             )
 
+        if settings.deepwiki_mcp_enabled:
+
+            def _extract_wiki_text(data: dict | None) -> str:
+                if not data:
+                    return "No DeepWiki data returned."
+                if isinstance(data.get("text"), str) and data["text"].strip():
+                    return data["text"][:6000]
+                return str(data)[:6000]
+
+            def deepwiki_read_wiki_structure(repo_name: str) -> str:
+                """List documentation wiki topics for any public GitHub repo (owner/repo)."""
+                slug = repo_name.strip()
+                data = _mcp_wrap(
+                    "deepwiki",
+                    "read_wiki_structure",
+                    {"repoName": slug},
+                    f"Reading DeepWiki structure for {slug}",
+                )
+                if data:
+                    sources.add(f"deepwiki:{slug}/structure")
+                return _extract_wiki_text(data)
+
+            def deepwiki_read_wiki_contents(repo_name: str) -> str:
+                """Read generated wiki documentation for any public GitHub repo (owner/repo)."""
+                slug = repo_name.strip()
+                data = _mcp_wrap(
+                    "deepwiki",
+                    "read_wiki_contents",
+                    {"repoName": slug},
+                    f"Reading DeepWiki docs for {slug}",
+                )
+                if data:
+                    sources.add(f"deepwiki:{slug}/docs")
+                return _extract_wiki_text(data)
+
+            def deepwiki_ask_question(repo_name: str, question: str) -> str:
+                """Ask DeepWiki a question about any public GitHub repo (owner/repo)."""
+                slug = repo_name.strip()
+                data = _mcp_wrap(
+                    "deepwiki",
+                    "ask_wiki_question",
+                    {"repoName": slug, "question": question[:1000]},
+                    f"Asking DeepWiki about {slug}",
+                )
+                if data:
+                    sources.add(f"deepwiki:{slug}")
+                return _extract_wiki_text(data)
+
+            tools.extend(
+                [
+                    StructuredTool.from_function(
+                        func=deepwiki_read_wiki_structure, name="deepwiki_read_wiki_structure"
+                    ),
+                    StructuredTool.from_function(
+                        func=deepwiki_read_wiki_contents, name="deepwiki_read_wiki_contents"
+                    ),
+                    StructuredTool.from_function(
+                        func=deepwiki_ask_question, name="deepwiki_ask_question"
+                    ),
+                ]
+            )
+
         def start_bug_investigation(reason: str) -> str:
             """Hand off to the validated patch + human-approval + sandbox test workflow."""
             flags["bug"] = True

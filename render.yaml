@@ -44,5 +44,9 @@ services:
         value: auto
       - key: GITHUB_MCP_URL
         value: https://api.githubcopilot.com/mcp/
+      - key: DEEPWIKI_MCP_ENABLED
+        value: "true"
+      - key: DEEPWIKI_MCP_URL
+        value: https://mcp.deepwiki.com/mcp
       - key: WORKSPACE_ROOT
         value: /srv/workspace

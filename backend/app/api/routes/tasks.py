@@ -455,6 +455,17 @@ def list_mcp_servers(user: CurrentUser) -> list[dict]:
             ),
         },
         {
+            "id": "deepwiki",
+            "name": "DeepWiki MCP",
+            "mode": "read-only",
+            "transport": "streamable-http",
+            "client": "fastmcp",
+            "enabled": bool(settings.deepwiki_mcp_enabled),
+            "authenticated": False,
+            "source": settings.deepwiki_mcp_url,
+            "description": "Free public GitHub wiki docs & Q&A (no API key required)",
+        },
+        {
             "id": "testing",
             "name": "Testing Sandbox MCP",
             "mode": "isolated",

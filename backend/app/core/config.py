@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     github_token: str | None = None
     github_mcp_mode: str = "auto"  # "auto" | "official" | "local"
     github_mcp_url: str = "https://api.githubcopilot.com/mcp/"
+    deepwiki_mcp_enabled: bool = True
+    deepwiki_mcp_url: str = "https://mcp.deepwiki.com/mcp"
 
     @property
     def using_gemini(self) -> bool:

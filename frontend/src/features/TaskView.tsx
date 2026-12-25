@@ -8,6 +8,7 @@ import {
   CopyIcon,
   FolderIcon,
   GitHubIcon,
+  GlobeIcon,
   LogoMark,
   SpinnerIcon,
   TerminalIcon,
@@ -251,6 +252,8 @@ function serverIcon(server: string) {
   switch (server) {
     case "documentation":
       return <BookIcon className="h-3.5 w-3.5 text-sky-400" />;
+    case "deepwiki":
+      return <GlobeIcon className="h-3.5 w-3.5 text-cyan-300" />;
     case "github":
       return <GitHubIcon className="h-3.5 w-3.5 text-cyan-200" />;
     case "testing":
