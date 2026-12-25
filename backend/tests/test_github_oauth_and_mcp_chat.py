@@ -216,6 +216,8 @@ def test_parse_github_repo_and_import_delete(client):
     from app.services import repository_service as rs
 
     assert rs.parse_github_repo("octocat/hello-world") == ("octocat", "hello-world")
+    assert rs.parse_github_repo("Kino", default_owner="Divesh455") == ("Divesh455", "Kino")
+    assert rs.parse_github_repo("Kino.git", default_owner="Divesh455") == ("Divesh455", "Kino")
     assert rs.parse_github_repo("https://github.com/octocat/hello-world.git") == (
         "octocat",
         "hello-world",

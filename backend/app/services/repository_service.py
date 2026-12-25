@@ -42,11 +42,15 @@ CLONE_TIMEOUT_SECONDS = 180
 _cleanup_lock = threading.Lock()
 
 
-def parse_github_repo(raw: str) -> tuple[str, str]:
-    """Parse `owner/repo` or `https://github.com/owner/repo(.git)` strictly."""
+def parse_github_repo(raw: str, default_owner: str | None = None) -> tuple[str, str]:
+    """Parse a bare repo name (with `default_owner`), `owner/repo`, or GitHub HTTPS URL."""
     value = raw.strip().rstrip("/")
     if not value:
-        raise AppError("Enter a GitHub repository like owner/repo or https://github.com/owner/repo")
+        raise AppError(
+            "Enter a repository name"
+            if default_owner
+            else "Enter a GitHub repository like owner/repo or https://github.com/owner/repo"
+        )
 
     if "://" in value:
         parsed = urlparse(value)
@@ -58,9 +62,12 @@ def parse_github_repo(raw: str) -> tuple[str, str]:
         owner, repo = parts[0], parts[1]
     else:
         parts = [p for p in value.split("/") if p]
-        if len(parts) != 2:
+        if len(parts) == 1 and default_owner and "/" not in value:
+            owner, repo = default_owner.strip(), parts[0]
+        elif len(parts) != 2:
             raise AppError("Enter a GitHub repository as owner/repo or a full GitHub URL")
-        owner, repo = parts[0], parts[1]
+        else:
+            owner, repo = parts[0], parts[1]
 
     if repo.endswith(".git"):
         repo = repo[:-4]

@@ -339,15 +339,26 @@ export function Dashboard({ user, onSignOut }: { user: UserProfile | null; onSig
             {showAddRepo && (
               <div className="space-y-2 rounded-2xl border border-sky-400/15 bg-[#05111c] p-2.5">
                 <form onSubmit={(e) => void handleImportSubmit(e)} className="space-y-2">
-                  <input
-                    className="field rounded-full py-1.5 text-xs"
-                    value={repoInput}
-                    required
-                    disabled={importing}
-                    aria-label="GitHub repository URL or owner/repo"
-                    placeholder="owner/repo or URL"
-                    onChange={(e) => setRepoInput(e.target.value)}
-                  />
+                  <div className="flex items-center overflow-hidden rounded-full border border-sky-400/20 bg-[#030c15]/90 px-3 py-1.5 transition focus-within:border-sky-400/65 focus-within:ring-2 focus-within:ring-sky-500/20">
+                    {user?.github_login && (
+                      <span className="shrink-0 text-[11px] font-medium text-sky-400/90">
+                        {user.github_login}/
+                      </span>
+                    )}
+                    <input
+                      className="min-w-0 flex-1 bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                      value={repoInput}
+                      required
+                      disabled={importing}
+                      aria-label={
+                        user?.github_login
+                          ? `Repository name under ${user.github_login}`
+                          : "GitHub repository owner/repo"
+                      }
+                      placeholder={user?.github_login ? "repo-name" : "owner/repo"}
+                      onChange={(e) => setRepoInput(e.target.value)}
+                    />
+                  </div>
                   <button className="btn w-full py-1.5 text-xs" type="submit" disabled={importing}>
                     {importing && <SpinnerIcon className="h-3 w-3" />}
                     {importing ? "Importing…" : "Import"}
@@ -641,14 +652,19 @@ export function Dashboard({ user, onSignOut }: { user: UserProfile | null; onSig
                     onSubmit={(e) => void handleImportSubmit(e)}
                     className="mx-auto flex w-full max-w-md flex-col gap-2 rounded-2xl border border-sky-400/25 bg-[#061320]/80 p-2 shadow-[0_0_40px_rgba(14,165,233,0.08)] sm:flex-row sm:items-center sm:rounded-full sm:p-1.5 sm:pl-4"
                   >
-                    <div className="flex min-w-0 flex-1 items-center gap-2 pl-2 sm:pl-0">
-                      <GitHubIcon className="h-4 w-4 shrink-0 text-sky-400" />
+                    <div className="flex min-w-0 flex-1 items-center gap-1 pl-2 sm:pl-0">
+                      <GitHubIcon className="mr-1 h-4 w-4 shrink-0 text-sky-400" />
+                      {user?.github_login && (
+                        <span className="shrink-0 text-sm font-medium text-sky-400/90">
+                          {user.github_login}/
+                        </span>
+                      )}
                       <input
                         className="min-w-0 flex-1 bg-transparent py-1.5 text-base text-white placeholder:text-slate-500 focus:outline-none sm:text-sm"
                         value={repoInput}
                         required
                         disabled={importing}
-                        placeholder="owner/repo or GitHub URL"
+                        placeholder={user?.github_login ? "repo-name" : "owner/repo"}
                         onChange={(e) => setRepoInput(e.target.value)}
                       />
                     </div>

@@ -101,7 +101,7 @@ def import_github_repository(
     session: DB,
 ):
     repos.owned_workspace(session, user.id, workspace_id)
-    owner, repo_name = repos.parse_github_repo(body.repo)
+    owner, repo_name = repos.parse_github_repo(body.repo, default_owner=user.github_login)
     user_token = get_valid_github_token(session, user)
     meta = repos.fetch_github_repo_metadata(owner, repo_name, user_token=user_token)
     existing = session.scalar(
